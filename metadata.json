@@ -1,0 +1,6 @@
+{
+  "name": "files",
+  "description": "Ultra-minimal zero-permission shortcut to launch Android's built-in DocumentsUI file manager in browser mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
