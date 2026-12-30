@@ -6,8 +6,8 @@ import android.content.ClipData
 import android.content.ComponentName
 import android.content.DialogInterface
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -42,8 +42,7 @@ class UniversalChooserTest {
   fun `extracts URI from ACTION_VIEW, ACTION_SEND stream, and ClipData`() {
     val sample = Uri.parse("content://com.android.externalstorage.documents/document/book.m4b")
 
-    val viewIntent = Intent(Intent.ACTION_VIEW, sample)
-    assertEquals(sample, ChooserLogic.extractSharedUri(viewIntent))
+    assertEquals(sample, ChooserLogic.extractSharedUri(Intent(Intent.ACTION_VIEW, sample)))
 
     val sendIntent =
       Intent(Intent.ACTION_SEND).apply {
@@ -60,83 +59,82 @@ class UniversalChooserTest {
   }
 
   @Test
-  fun `ALL query prioritizes inferred audio mime and includes mpv while excluding self`() {
+  fun `buildOptions uses inferred audio mime and appends original raw mime when distinct`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
-    val shadowPm = Shadows.shadowOf(app.packageManager)
+    val options = ChooserLogic.buildOptions(app, "application/octet-stream", "audio/mp4")
 
-    // Register fake mpv matching audio/* only (not application/octet-stream)
-    val mpvComponent = ComponentName("is.xyz.mpv", "is.xyz.mpv.MPVActivity")
-    val mpvFilter =
-      IntentFilter(Intent.ACTION_VIEW).apply {
-        addCategory(Intent.CATEGORY_DEFAULT)
-        addDataScheme("content")
-        addDataType("audio/*")
-      }
-    shadowPm.addActivityIfNotPresent(mpvComponent)
-    shadowPm.addIntentFilterForActivity(mpvComponent, mpvFilter)
-
-    // Register self to confirm it is excluded from chooser results
-    val selfComponent = ComponentName(app.packageName, UniversalChooserActivity::class.java.name)
-    val selfFilter =
-      IntentFilter(Intent.ACTION_VIEW).apply {
-        addCategory(Intent.CATEGORY_DEFAULT)
-        addDataScheme("content")
-        addDataType("*/*")
-      }
-    shadowPm.addActivityIfNotPresent(selfComponent)
-    shadowPm.addIntentFilterForActivity(selfComponent, selfFilter)
-
-    val uri = Uri.parse("content://com.android.externalstorage.documents/document/book.m4b")
-    val results =
-      ChooserLogic.queryTargetApps(
-        context = app,
-        uri = uri,
-        rawMimeType = "application/octet-stream",
-        inferredMimeType = "audio/mp4",
-        category = MimeCategory.ALL,
-      )
-
-    assertEquals(1, results.size)
-    val mpv = results.first()
-    assertEquals("is.xyz.mpv", mpv.packageName)
-    assertEquals("audio/mp4", mpv.launchMimeType)
+    assertEquals(6, options.size)
+    assertEquals("audio/mp4", options[0].mimeType)
+    assertEquals("video/*", options[1].mimeType)
+    assertEquals("image/*", options[2].mimeType)
+    assertEquals("text/*", options[3].mimeType)
+    assertEquals("*/*", options[4].mimeType)
+    assertTrue(options[4].includeAlternates)
+    assertEquals("application/octet-stream", options[5].mimeType)
   }
 
   @Test
-  fun `filterTargets matches label, activity label, and package name case-insensitively`() {
-    val items =
-      listOf(
-        AppTarget("is.xyz.mpv", "MPVActivity", "mpv", "Play with mpv", "audio/mp4"),
-        AppTarget("org.videolan.vlc", "VideoPlayerActivity", "VLC", "Video Player", "audio/*"),
-      )
+  fun `buildChooserIntent attaches read grant, self-exclusion, and alternates for Any file`() {
+    val uri = Uri.parse("content://com.android.externalstorage.documents/document/book.m4b")
+    val exclude = ComponentName("com.example", UniversalChooserActivity::class.java.name)
+    val option = OpenOption("Any file (*/*)", "*/*", includeAlternates = true)
 
-    assertEquals(2, ChooserLogic.filterTargets(items, "").size)
-    assertEquals(listOf("is.xyz.mpv"), ChooserLogic.filterTargets(items, "MPV").map { it.packageName })
+    val chooser = ChooserLogic.buildChooserIntent(uri, option, "book.m4b", exclude)
+    assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+    assertTrue((chooser.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+    assertTrue((chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+
+    val primary = getParcelableCompat(chooser, Intent.EXTRA_INTENT, Intent::class.java)
+    assertNotNull(primary)
+    assertEquals(Intent.ACTION_VIEW, primary!!.action)
+    assertEquals(uri, primary.data)
+    assertEquals("*/*", primary.type)
+    assertNotNull(primary.clipData)
+    assertTrue((primary.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+
+    val excluded =
+      getParcelableArrayCompat(chooser, Intent.EXTRA_EXCLUDE_COMPONENTS, ComponentName::class.java)
+    assertNotNull(excluded)
+    assertEquals(listOf(exclude), excluded!!.toList())
+
+    val alternates =
+      getParcelableArrayCompat(chooser, Intent.EXTRA_ALTERNATE_INTENTS, Intent::class.java)
+    assertNotNull(alternates)
+    assertEquals(5, alternates!!.size)
     assertEquals(
-      listOf("org.videolan.vlc"),
-      ChooserLogic.filterTargets(items, "videolan").map { it.packageName },
+      listOf("audio/*", "video/*", "image/*", "text/*", "application/*"),
+      alternates.map { it.type },
     )
-    assertTrue(ChooserLogic.filterTargets(items, "missing").isEmpty())
   }
 
   @Test
-  fun `buildLaunchIntent preserves URI read grant, explicit component, and normalized mime`() {
+  fun `tapping Audio in native dialog launches ACTION_CHOOSER with audio mp4 and finishes`() {
     val uri = Uri.parse("content://com.android.externalstorage.documents/document/book.m4b")
-    val target = AppTarget("is.xyz.mpv", "is.xyz.mpv.MPVActivity", "mpv", "mpv", "audio/mp4")
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")
 
-    val launch = ChooserLogic.buildLaunchIntent(target, uri)
-    assertEquals(Intent.ACTION_VIEW, launch.action)
-    assertEquals(ComponentName("is.xyz.mpv", "is.xyz.mpv.MPVActivity"), launch.component)
-    assertEquals(uri, launch.data)
-    assertEquals("audio/mp4", launch.type)
-    assertNotNull(launch.clipData)
-    assertEquals(uri, launch.clipData!!.getItemAt(0).uri)
-    assertTrue((launch.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
-    assertTrue((launch.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+    val controller =
+      Robolectric.buildActivity(UniversalChooserActivity::class.java, intent).setup()
+    val activity = controller.get()
+
+    val dialog: AlertDialog? = ShadowAlertDialog.getLatestAlertDialog()
+    assertNotNull(dialog)
+    assertTrue(dialog!!.isShowing)
+
+    // Tap item 0 ("Audio")
+    dialog.listView.performItemClick(null, 0, 0)
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+    val launched = Shadows.shadowOf(activity).nextStartedActivity
+    assertNotNull(launched)
+    assertEquals(Intent.ACTION_CHOOSER, launched.action)
+    val primary = getParcelableCompat(launched, Intent.EXTRA_INTENT, Intent::class.java)
+    assertEquals("audio/mp4", primary?.type)
+    assertEquals(uri, primary?.data)
+    assertTrue(activity.isFinishing)
   }
 
   @Test
-  fun `UniversalChooserActivity shows error dialog and finishes when URI is missing`() {
+  fun `shows error dialog and finishes when URI is missing`() {
     val controller =
       Robolectric.buildActivity(UniversalChooserActivity::class.java, Intent(Intent.ACTION_SEND))
         .setup()
@@ -155,34 +153,25 @@ class UniversalChooserTest {
     assertTrue(activity.isFinishing)
   }
 
-  @Test
-  fun `UniversalChooserActivity shows chooser dialog when launched with valid file URI`() {
-    val app = ApplicationProvider.getApplicationContext<Application>()
-    val shadowPm = Shadows.shadowOf(app.packageManager)
-    val mpvComponent = ComponentName("is.xyz.mpv", "is.xyz.mpv.MPVActivity")
-    val mpvFilter =
-      IntentFilter(Intent.ACTION_VIEW).apply {
-        addCategory(Intent.CATEGORY_DEFAULT)
-        addDataScheme("content")
-        addDataType("audio/*")
-      }
-    shadowPm.addActivityIfNotPresent(mpvComponent)
-    shadowPm.addIntentFilterForActivity(mpvComponent, mpvFilter)
+  private fun <T> getParcelableCompat(intent: Intent, name: String, clazz: Class<T>): T? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      intent.getParcelableExtra(name, clazz)
+    } else {
+      @Suppress("DEPRECATION", "UNCHECKED_CAST")
+      intent.getParcelableExtra(name) as? T
+    }
+  }
 
-    val uri = Uri.parse("content://com.android.externalstorage.documents/document/book.m4b")
-    val intent =
-      Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")
-    val controller =
-      Robolectric.buildActivity(UniversalChooserActivity::class.java, intent).setup()
-    val activity = controller.get()
-
-    assertFalse(activity.isFinishing)
-    val dialog = ShadowAlertDialog.getLatestAlertDialog()
-    assertNotNull(dialog)
-    assertTrue(dialog!!.isShowing)
-
-    dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
-    Shadows.shadowOf(Looper.getMainLooper()).idle()
-    assertTrue(activity.isFinishing)
+  private fun <T> getParcelableArrayCompat(
+    intent: Intent,
+    name: String,
+    clazz: Class<T>,
+  ): Array<T>? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      intent.getParcelableArrayExtra(name, clazz)
+    } else {
+      @Suppress("DEPRECATION", "UNCHECKED_CAST")
+      intent.getParcelableArrayExtra(name) as? Array<T>
+    }
   }
 }
