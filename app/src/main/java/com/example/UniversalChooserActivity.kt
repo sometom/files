@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -50,6 +51,13 @@ class UniversalChooserActivity : Activity() {
     super.onDestroy()
   }
 
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    if (requestCode == REQUEST_CHOOSER) {
+      finish()
+    }
+  }
+
   private fun openSystemChooser(uri: Uri, option: OpenOption, title: String) {
     val chooser =
       ChooserLogic.buildChooserIntent(
@@ -59,13 +67,15 @@ class UniversalChooserActivity : Activity() {
         excludeComponent = ComponentName(this, UniversalChooserActivity::class.java),
       )
     try {
-      startActivity(chooser)
+      @Suppress("DEPRECATION")
+      startActivityForResult(chooser, REQUEST_CHOOSER)
     } catch (_: ActivityNotFoundException) {
       Toast.makeText(this, R.string.chooser_error_no_apps, Toast.LENGTH_SHORT).show()
+      finish()
     } catch (_: SecurityException) {
       Toast.makeText(this, R.string.chooser_error_no_apps, Toast.LENGTH_SHORT).show()
+      finish()
     }
-    finish()
   }
 
   private fun showMissingUriDialog() {
@@ -76,5 +86,9 @@ class UniversalChooserActivity : Activity() {
         .setPositiveButton(R.string.error_dialog_close) { _, _ -> finish() }
         .setOnCancelListener { finish() }
         .show()
+  }
+
+  private companion object {
+    const val REQUEST_CHOOSER = 1001
   }
 }

@@ -174,13 +174,14 @@ internal object ChooserLogic {
   ): Intent {
     val primary = viewIntent(uri, option.mimeType)
     return Intent.createChooser(primary, title).apply {
+      clipData = ClipData.newRawUri(null, uri)
       putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(excludeComponent))
       if (option.includeAlternates) {
         val alternates =
           ALTERNATE_MIME_TYPES.map { mime -> viewIntent(uri, mime) }.toTypedArray()
         putExtra(Intent.EXTRA_ALTERNATE_INTENTS, alternates)
       }
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
   }
 

@@ -81,8 +81,10 @@ class UniversalChooserTest {
 
     val chooser = ChooserLogic.buildChooserIntent(uri, option, "book.m4b", exclude)
     assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+    assertNotNull(chooser.clipData)
+    assertEquals(uri, chooser.clipData!!.getItemAt(0).uri)
     assertTrue((chooser.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
-    assertTrue((chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+    assertEquals(0, chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
 
     val primary = getParcelableCompat(chooser, Intent.EXTRA_INTENT, Intent::class.java)
     assertNotNull(primary)
@@ -108,7 +110,7 @@ class UniversalChooserTest {
   }
 
   @Test
-  fun `tapping Audio in native dialog launches ACTION_CHOOSER with audio mp4 and finishes`() {
+  fun `tapping Audio launches ACTION_CHOOSER for result and waits to finish until result returns`() {
     val uri = Uri.parse("content://com.android.externalstorage.documents/document/book.m4b")
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")
 
@@ -124,12 +126,17 @@ class UniversalChooserTest {
     dialog.listView.performItemClick(null, 0, 0)
     Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-    val launched = Shadows.shadowOf(activity).nextStartedActivity
-    assertNotNull(launched)
-    assertEquals(Intent.ACTION_CHOOSER, launched.action)
-    val primary = getParcelableCompat(launched, Intent.EXTRA_INTENT, Intent::class.java)
+    val started = Shadows.shadowOf(activity).nextStartedActivityForResult
+    assertNotNull(started)
+    assertEquals(Intent.ACTION_CHOOSER, started.intent.action)
+    val primary = getParcelableCompat(started.intent, Intent.EXTRA_INTENT, Intent::class.java)
     assertEquals("audio/mp4", primary?.type)
     assertEquals(uri, primary?.data)
+
+    // Must stay alive while the system chooser sheet is open so URI grant isn't revoked early.
+    assertFalse(activity.isFinishing)
+
+    Shadows.shadowOf(activity).receiveResult(started.intent, android.app.Activity.RESULT_OK, null)
     assertTrue(activity.isFinishing)
   }
 
