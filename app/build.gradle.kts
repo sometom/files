@@ -16,8 +16,11 @@ android {
     applicationId = "com.aistudio.filesshortcut.kzqmpv"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+    val buildVersionName =
+      System.getenv("BUILD_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0"
+    versionCode = buildNumber
+    versionName = buildVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

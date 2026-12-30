@@ -3,4 +3,22 @@
     <string name="error_dialog_title">Unable to open files</string>
     <string name="error_dialog_message">Android\'s built-in file manager (DocumentsUI) and Downloads viewer could not be opened on this device. They may be missing or disabled.</string>
     <string name="error_dialog_close">Close</string>
+
+    <string name="chooser_category_all">All</string>
+    <string name="chooser_category_audio">Audio</string>
+    <string name="chooser_category_video">Video</string>
+    <string name="chooser_category_image">Image</string>
+    <string name="chooser_category_text">Text</string>
+    <string name="chooser_category_raw">Raw</string>
+    <string name="chooser_search_hint">Search apps…</string>
+    <string name="chooser_empty">No matching apps</string>
+    <string name="chooser_unknown_file">File</string>
+    <string name="chooser_unknown_mime">Unknown type</string>
+    <string name="chooser_cancel">Cancel</string>
+    <string name="chooser_count_single">1 app</string>
+    <string name="chooser_count_many">%1$d apps</string>
+    <string name="chooser_subtitle_format">%1$s • %2$s</string>
+    <string name="chooser_error_no_uri_title">Unable to open file</string>
+    <string name="chooser_error_no_uri_message">No file URI was provided by the sending app.</string>
+    <string name="chooser_error_launch_failed">Could not launch %1$s.</string>
 </resources>

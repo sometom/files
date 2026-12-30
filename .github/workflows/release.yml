@@ -81,13 +81,18 @@ jobs:
           fi
 
       - name: Build minified release APK
+        id: build
         env:
           KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           USING_SECRET_KEY: ${{ steps.signing.outputs.using_secret_key }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          export BUILD_VERSION_NAME="1.0.${BUILD_NUMBER} (${SHORT_SHA})"
+          echo "version_name=${BUILD_VERSION_NAME}" >> "${GITHUB_OUTPUT}"
           if [ "${USING_SECRET_KEY}" = "true" ]; then
             export STORE_PASSWORD="${SECRET_STORE_PASSWORD}"
             export KEY_PASSWORD="${SECRET_KEY_PASSWORD}"
@@ -113,9 +118,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Build
+          name: Build #${{ github.run_number }} (${{ steps.build.outputs.version_name }})
           body: |
-            Automated minimal release APK built from commit `${{ github.sha }}` on `${{ github.ref_name }}`.
+            Automated minimal release APK — **Build #${{ github.run_number }}** (`${{ steps.build.outputs.version_name }}`).
+            Commit: `${{ github.sha }}` on `${{ github.ref_name }}`.
             Signed with repository secret keystore: `${{ steps.signing.outputs.using_secret_key }}`.
           prerelease: false
           make_latest: true
